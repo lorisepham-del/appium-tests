@@ -1,0 +1,25 @@
+# step
+
+adb devices
+
+adb install app-release.apk
+
+$env:ANDROID_HOME = "C:\Users\Admin\AppData\Local\Android\Sdk"
+$env:ANDROID_SDK_ROOT = "C:\Users\Admin\AppData\Local\Android\Sdk"
+$env:PATH = "$env:ANDROID_HOME\platform-tools;$env:PATH"
+
+appium
+
+
+# run tests
+
+$env:DEVICE_NAME = 'emulator-5554'
+$env:APP_PACKAGE = 'com.reih.bw_flutter_app'
+$env:APP_ACTIVITY = 'com.reih.bw_flutter_app/.MainActivity'
+$env:APK_PATH = 'C:\Users\Admin\Downloads\adb\app-release.apk'
+$env:DEVICE_NAME = 'emulator-5554'
+
+npm run test:e2e
+node test.js
+
+

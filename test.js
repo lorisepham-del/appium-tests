@@ -40,41 +40,125 @@ async function main() {
       console.warn('Warning: current package does not match expected. Adjust APP_PACKAGE/APP_ACTIVITY if needed.');
     }
 
-    // Example: try to find a common Flutter accessibility id or resource-id.
-    // Replace the selectors below with real ids from your app.
-    const selectors = [
-      '~login', // accessibility id
-      '//*[@resource-id="com.reih.bw_flutter_app:id/login_button"]',
-      '//*[@content-desc="login"]'
+    // --- Handle permission dialog(s) (e.g. "Allow notifications") ---
+    // Try a set of common Android permission button selectors and click the first available.
+    async function tryClickSelectors(selectors, retries = 6, interval = 500) {
+      for (let r = 0; r < retries; r++) {
+        for (const sel of selectors) {
+          try {
+            const el = await client.$(sel);
+            if (await el.isExisting()) {
+              try {
+                await el.click();
+                console.log('Clicked selector:', sel);
+                return true;
+              } catch (clickErr) {
+                // continue trying other selectors
+              }
+            }
+          } catch (e) {
+            // ignore and try next selector
+          }
+        }
+        await client.pause(interval);
+      }
+      return false;
+    }
+
+    const permissionSelectors = [
+      '//*[@resource-id="com.android.permissioncontroller:id/permission_allow_button"]',
+      '//*[@resource-id="com.android.packageinstaller:id/permission_allow_button"]',
+      '//*[@text="Allow"]',
+      '//*[contains(@text,"Allow")]',
+      '//*[@content-desc="Allow"]'
     ];
 
-    let found = null;
-    for (const sel of selectors) {
-      try {
-        const el = await client.$(sel);
-        const exists = await el.isExisting();
-        if (exists) {
-          found = el;
-          console.log('Found element with selector:', sel);
-          break;
-        }
-      } catch (err) {
-        // ignore selector errors and try next
-      }
-    }
-
-    if (found) {
-      await found.click();
-      console.log('Clicked the element.');
+    // Try to accept any permission prompt that appears shortly after install/open.
+    const permissionClicked = await tryClickSelectors(permissionSelectors, 8, 500);
+    if (permissionClicked) {
+      console.log('Accepted permission dialog.');
     } else {
-      console.log('No sample element found. This is a placeholder test — update selectors to match your app.');
+      console.log('No permission dialog detected (or auto-allowed).');
     }
 
-    // Example: take a screenshot
+    // --- Onboarding flow: there are 3 instruction steps. Click Next -> Next -> Get Started ---
+    const nextSelectors = [
+      '~Next',
+      '//*[@text="Next"]',
+      '//*[contains(@text,"Next")]',
+      '//*[@content-desc="Next"]',
+      '//*[@resource-id="com.reih.bw_flutter_app:id/next_button"]'
+    ];
+
+    const getStartedSelectors = [
+      '//*[@text="Get Started"]',
+      '//*[contains(@text,"Get Started")]',
+      '~Get Started',
+      '//*[@content-desc="get_started"]',
+      '//*[@resource-id="com.reih.bw_flutter_app:id/get_started_button"]'
+    ];
+
+    // Click Next twice (step 1 -> 2, step 2 -> 3). If Next isn't present, we'll continue silently.
+    for (let i = 0; i < 2; i++) {
+      const clicked = await tryClickSelectors(nextSelectors, 8, 500);
+      console.log(`Attempted Next press ${i + 1}:`, clicked ? 'clicked' : 'not found');
+      await client.pause(600);
+    }
+
+    // // On Step 3 there may be a Login button; detect and log its presence.
+    // const loginSelectors = ['//*[@text="Login"]', '~Login', '//*[contains(@text,"Login")]', '//*[@resource-id="com.reih.bw_flutter_app:id/login_button"]'];
+    // const loginFound = await tryClickSelectors(loginSelectors, 1, 200);
+    // if (loginFound) {
+    //   console.log('Login button exists on step 3 (clicked)');
+    //   // If clicking navigates away undesirably, you may want to remove the auto-click above and only assert existence.
+    // } else {
+    //   console.log('Login button not found on step 3 (or not clickable).');
+    // }
+
+    // Click Get Started to proceed to the sign-up screen
+    const gotStarted = await tryClickSelectors(getStartedSelectors, 8, 500);
+    if (!gotStarted) {
+      console.warn('Get Started button not found. The onboarding flow selectors may need updating.');
+    } else {
+      console.log('Clicked Get Started.');
+    }
+
+    // --- Verify Email field exists on the sign-up screen ---
+    const emailSelectors = [
+      '//*[@resource-id="com.reih.bw_flutter_app:id/email"]',
+      '//*[@text="Email"]',
+      '//*[contains(@text,"Email")]',
+      '//*[@content-desc="email"]',
+      '//android.widget.EditText'
+    ];
+
+    let emailExists = false;
+    for (let r = 0; r < 10; r++) {
+      for (const sel of emailSelectors) {
+        try {
+          const el = await client.$(sel);
+          if (await el.isExisting()) {
+            console.log('Found email input with selector:', sel);
+            emailExists = true;
+            break;
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
+      if (emailExists) break;
+      await client.pause(500);
+    }
+
+    if (!emailExists) {
+      throw new Error('Email input not found after onboarding flow. Update selectors if the app UI changed.');
+    }
+
+    console.log('Email field is present. Onboarding flow succeeded.');
+
+    // Take a final screenshot for debugging
     const screenshot = await client.takeScreenshot();
     console.log('Screenshot taken (base64 length):', screenshot.length);
-
-    console.log('Test finished successfully.');
   } catch (err) {
     console.error('Test failed with error:', err);
     process.exitCode = 2;
